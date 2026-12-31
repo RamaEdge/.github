@@ -81,6 +81,7 @@ jobs:
 | `build-context` | Build context directory | No | `.` |
 | `trivy-severity` | Trivy severity levels | No | `CRITICAL,HIGH` |
 | `push-on-tag` | Push images when triggered by tag | No | `true` |
+| `version` | Build and push as this version, whatever triggered the workflow. `latest` isn't moved. Fails without credentials | No | - |
 
 **Required Secrets:**
 - `REGISTRY_USERNAME` - Container registry username

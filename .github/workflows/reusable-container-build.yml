@@ -35,6 +35,10 @@ on:
         description: 'Push images when triggered by a tag'
         type: boolean
         default: true
+      version:
+        description: 'Build and push the images as this version, whatever started the workflow. `latest` stays as it is. Empty: the tag that started it, or a version that is only built'
+        type: string
+        default: ''
     secrets:
       REGISTRY_USERNAME:
         required: false
@@ -63,8 +67,18 @@ jobs:
 
       - name: Determine version
         id: version
+        env:
+          GIVEN_VERSION: ${{ inputs.version }}
         run: |
-          if [[ "${{ github.event_name }}" == "push" && "${{ github.ref_type }}" == "tag" ]]; then
+          if [[ -n "$GIVEN_VERSION" ]]; then
+            if [[ ! "$GIVEN_VERSION" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+              echo "::error::The input version can't be the tag of an image"
+              exit 1
+            fi
+            VERSION="$GIVEN_VERSION"
+            echo "version=$VERSION" >> $GITHUB_OUTPUT
+            echo "is_tag=false" >> $GITHUB_OUTPUT
+          elif [[ "${{ github.event_name }}" == "push" && "${{ github.ref_type }}" == "tag" ]]; then
             # Use tag version (keep 'v' prefix)
             VERSION="${{ github.ref_name }}"
             echo "version=$VERSION" >> $GITHUB_OUTPUT
@@ -174,10 +188,15 @@ jobs:
       #    category: container-security
 
       - name: Push container images
-        if: steps.version.outputs.is_tag == 'true' && inputs.push-on-tag
+        if: (steps.version.outputs.is_tag == 'true' && inputs.push-on-tag) || inputs.version != ''
         env:
           REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
+          GIVEN_VERSION: ${{ inputs.version }}
         run: |
+          if [[ -z "$REGISTRY_USERNAME" && -n "$GIVEN_VERSION" ]]; then
+            echo "::error::A version to push was given, but no registry credentials"
+            exit 1
+          fi
           if [[ -z "$REGISTRY_USERNAME" ]]; then
             echo "⚠ Registry credentials not provided, skipping push"
             exit 0
@@ -198,6 +217,8 @@ jobs:
             echo "Pushing $versioned_image..."
             sudo podman push "$versioned_image"
             
-            echo "Pushing $latest_image..."
-            sudo podman push "$latest_image"
+            if [[ -z "$GIVEN_VERSION" ]]; then
+              echo "Pushing $latest_image..."
+              sudo podman push "$latest_image"
+            fi
           done
